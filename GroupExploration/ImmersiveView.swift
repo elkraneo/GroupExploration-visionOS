@@ -5,18 +5,27 @@
 //  Created by Cristian Díaz on 25.11.25.
 //
 
-import SwiftUI
+import OSLog
 import RealityKit
 import RealityKitContent
+import SwiftUI
 
 struct ImmersiveView: View {
-    @Environment(AppModel.self) private var appModel
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.reality2713.GroupExploration",
+        category: "ImmersiveView"
+    )
 
     var body: some View {
         RealityView { content in
-            // Add the initial RealityKit content
-            if let immersiveContentEntity = try? await Entity(named: "Immersive", in: realityKitContentBundle) {
+            do {
+                let immersiveContentEntity = try await Entity(
+                    named: "Immersive",
+                    in: realityKitContentBundle
+                )
                 content.add(immersiveContentEntity)
+            } catch {
+                Self.logger.error("Failed to load Immersive scene: \(error.localizedDescription)")
             }
         }
     }
