@@ -1,32 +1,85 @@
-# GroupExploration (visionOS Shared Immersive Starter Template)
+# GroupExploration-visionOS
 
-A clean, compiling starter template for building **SharePlay (`GroupActivities`) shared immersive experiences** on visionOS 26+ (verified on Xcode 27.3 / visionOS 27.3 SDK, Swift 6.0).
+A compiling, unit-tested **starter template** and **AI agent skill** for building **SharePlay (`GroupActivities`) shared immersive experiences** on visionOS 26+ (verified on Xcode 27.3 / visionOS 27.3 SDK, Swift 6.0, zero warnings).
 
-Designed to solve the entire setup whack-a-mole up front: single-window donation, nearby + FaceTime sharing, Swift 6 concurrency traps, spatial Persona templates, reliable/unreliable 3D state sync, late-joiner catch-up, `ManipulationComponent` sync, `immersiveSpaceDisplacement` local HUDs, and HIG-compliant opt-in immersion transitions.
+Setting up shared immersive spaces on visionOS involves a maze of subtle interactions—entitlements, Share Window menu donation, multi-window scene races, Swift 6 MainActor isolation traps, `Task.immediate` ordering before `session.join()`, reliable vs. unreliable 3D sync, late-joiner catch-up, custom `SpatialTemplate` spacing rules, and `immersiveSpaceDisplacement` for participant-local HUDs. This repository packages all of those moving parts into one minimal, working baseline you can fork or copy directly into your own app.
 
-## What's Included
+> Forked and modernized from [StepIntoVision/GroupExploration](https://github.com/StepIntoVision/GroupExploration) (originally authored by Cristian Díaz).
 
-| Concern | Implementation | Why It Matters |
+---
+
+## Quick Start
+
+### Requirements
+- **visionOS 26.0+** (built and verified on Xcode 27.3 / visionOS 27.3 SDK, Swift 6.0)
+- **Apple Developer account** with the **Group Activities** capability (`com.apple.developer.group-session`)
+- **Two physical Apple Vision Pro devices** to test live FaceTime SharePlay or nearby same-room sharing
+
+### Make It Yours
+1. Clone the repository and open `GroupExploration.xcodeproj` in Xcode 26/27+.
+2. Select the `GroupExploration` target → **Signing & Capabilities**:
+   - Select your **Team** (`DEVELOPMENT_TEAM` is intentionally blank in this template).
+   - Change **Bundle Identifier** from `com.example.GroupExploration` to your own.
+   - Confirm the **Group Activities** capability (`com.apple.developer.group-session`) is enabled.
+3. Update `GroupExplorationActivity.activityIdentifier` in [GroupExplorationActivity.swift](GroupExploration/GroupExplorationActivity.swift) to match your bundle identifier prefix.
+4. Run the pure-Swift unit tests (no headset required):
+   ```sh
+   swift test --package-path Packages/SharedSpaceCore
+   ```
+5. Build and run on Vision Pro hardware. Start SharePlay either from the **Share Window menu** (window bar) or the toolbar **SharePlay** button, then open the **Immersive Space** to tap or grab the shared 3D orb together.
+
+---
+
+## Included Agent Skill
+
+This repository also ships a concise, SDK-verified agent skill at [.agents/skills/visionos-shareplay/SKILL.md](.agents/skills/visionos-shareplay/SKILL.md) covering the visionOS 26/27 SharePlay setup checklist, Swift 6 compiler traps, synchronization decision matrix, and HIG guardrails.
+
+- **In this repo**: automatically discovered by Antigravity, Codex, and Claude Code.
+- **In any other visionOS project**: install directly via `skills`:
+  ```sh
+  npx skills add https://github.com/elkraneo/GroupExploration-visionOS --skill visionos-shareplay
+  ```
+
+---
+
+## Architecture & What's Solved
+
+| Area | Files | What It Solves |
 |---|---|---|
-| **Activity & Share Window Menu Donation** | [GroupExplorationActivity.swift](GroupExploration/GroupExplorationActivity.swift) + `ShareLink` in [ContentView.swift](GroupExploration/ContentView.swift) | Conforming `nonisolated struct` to `GroupActivity, Transferable, Sendable` avoids Swift 6 `@MainActor` isolated-conformance errors and donates the activity to the visionOS Share Window menu (without donation, visionOS falls back to window mirroring). |
-| **Single-Window + Immersive Scene Routing** | [GroupExplorationApp.swift](GroupExploration/GroupExplorationApp.swift) | Uses visionOS 26's single-instance `Window` (avoiding multi-window duplicate `sessions()` loops) with `handlesExternalEvents` + `.groupActivityAssociation(.primary("main-window"))`, plus an idempotent `.task` on `ImmersiveSpace` so closing the main window while immersed never drops incoming sessions. |
-| **Race-Free Session Lifecycle** | [SharePlayManager.swift](GroupExploration/SharePlayManager.swift) | Guards against actor re-entrancy across `await session.systemCoordinator`, starts all observers with `Task.immediate` **before** `session.join()`, checks `groupSession?.id == session.id` on every task, and cleans up on `.invalidated` or task cancellation. |
-| **Reliable + Unreliable 3D State Sync** | [SharedSceneState.swift](Packages/SharedSpaceCore/Sources/SharedSpaceCore/SharedSceneState.swift) + [SharePlayManager.swift](GroupExploration/SharePlayManager.swift) | Logical-clock conflict resolution (`UpdateStamp`), `.reliable` messaging for discrete taps & final transform commits, throttled `.unreliable` messaging for 6DOF `ManipulationComponent` drags, and automatic `.only(newParticipants)` catch-up snapshots for late joiners. |
-| **Nearby + FaceTime Participants** | [ParticipantBreakdown.swift](Packages/SharedSpaceCore/Sources/SharedSpaceCore/ParticipantBreakdown.swift) + [SharePlayManager.swift](GroupExploration/SharePlayManager.swift) | Distinguishes same-room Vision Pro peers (`Participant.isNearbyWithLocalParticipant`), FaceTime peers, local spatial state (`localParticipantStates`), and remote spatial Personas (`Observations { coordinator.remoteParticipantStates }`). |
-| **Spatial Templates & Roles** | [SpatialTemplates.swift](GroupExploration/SpatialTemplates.swift) + [SpatialSeatLayout.swift](Packages/SharedSpaceCore/Sources/SharedSpaceCore/SpatialSeatLayout.swift) | Switches live between `.sideBySide`, `.surround`, `.conversational`, and a custom 5-seat `ExplorationGalleryTemplate` (unit-tested for >= 1.0m seat spacing and balanced fill order per HIG). |
-| **Participant-Local HUD in Shared Space** | [ImmersiveView.swift](GroupExploration/ImmersiveView.swift) | Applies `immersiveSpaceDisplacement.inverse` to a `ViewAttachmentComponent` HUD so each person keeps private controls in front of their own position even when SharePlay shifts the shared coordinate origin. |
-| **Opt-In Group Immersion Transitions** | [ContentView.swift](GroupExploration/ContentView.swift) + [AppModel.swift](GroupExploration/AppModel.swift) | Observes `coordinator.groupImmersionStyle` and presents a non-intrusive opt-in banner instead of yanking mid-task users into/out of immersion (per Apple's SharePlay HIG), backed by a deadlock-free 4-state transition machine. |
-| **Unit-Tested Pure Core** | [SharedSpaceCoreTests.swift](Packages/SharedSpaceCore/Tests/SharedSpaceCoreTests/SharedSpaceCoreTests.swift) | Swift Testing (`@Suite`, `@Test`, `#expect`) tests for conflict resolution, `Codable` round-trips, late-joiner diffing, state machine transitions, and HIG seat-spacing invariants. |
+| **Activity & Share Window Menu Donation** | [GroupExplorationActivity.swift](GroupExploration/GroupExplorationActivity.swift), [ContentView.swift](GroupExploration/ContentView.swift) | Declares `nonisolated struct GroupExplorationActivity: GroupActivity, Transferable, Sendable` (avoiding Swift 6 `@MainActor`-isolated conformance errors) and donates it via `ShareLink` so visionOS starts SharePlay from the Share Window menu instead of falling back to plain window mirroring. |
+| **Single-Window + Immersive Scene Routing** | [GroupExplorationApp.swift](GroupExploration/GroupExplorationApp.swift) | Uses visionOS 26's single-instance `Window` (preventing duplicate `WindowGroup` `.sessions()` loops), pairs `handlesExternalEvents(preferring:allowing:)` with `.groupActivityAssociation(.primary("main-window"))`, and runs an idempotent `.task` on `ImmersiveSpace` so closing the main window while immersed never drops incoming sessions. |
+| **Race-Free `GroupSession` Lifecycle** | [SharePlayManager.swift](GroupExploration/SharePlayManager.swift) | Guards against actor re-entrancy across `await session.systemCoordinator`, starts all observers with `Task.immediate` **before** `session.join()`, checks `groupSession?.id == session.id` on every task, tears down tasks on `.invalidated` / cancellation, and exposes both **Leave Session** and **End for Everyone**. |
+| **Reliable + Unreliable 3D State Sync** | [SharedSceneState.swift](Packages/SharedSpaceCore/Sources/SharedSpaceCore/SharedSceneState.swift), [SharePlayManager.swift](GroupExploration/SharePlayManager.swift) | Monotonic logical clock with deterministic participant tie-breaking (`UpdateStamp`), `.reliable` messaging for taps and final drop commits, throttled (~30 Hz) `.unreliable` messaging during 6DOF `ManipulationComponent` drags, and automatic `.only(newParticipants)` catch-up snapshots for late joiners. |
+| **Nearby + FaceTime Participants** | [ParticipantBreakdown.swift](Packages/SharedSpaceCore/Sources/SharedSpaceCore/ParticipantBreakdown.swift), [SharePlayManager.swift](GroupExploration/SharePlayManager.swift) | Separates local vs. remote counts (`Participant.isNearbyWithLocalParticipant`), tracks local spatial Persona state (`localParticipantStates`), and observes remote spatial Personas via visionOS 26 `Observations { coordinator.remoteParticipantStates }`. |
+| **Spatial Templates & Roles** | [SpatialTemplates.swift](GroupExploration/SpatialTemplates.swift), [SpatialSeatLayout.swift](Packages/SharedSpaceCore/Sources/SharedSpaceCore/SpatialSeatLayout.swift) | Live switcher for `.sideBySide`, `.surround`, `.conversational`, and a custom 5-seat `ExplorationGalleryTemplate` (unit-tested to enforce `>= 1.0 m` seat spacing and balanced fill order per HIG) with optional `assignRole` / `resignRole`. |
+| **Shared 3D Object + Local HUD** | [ImmersiveView.swift](GroupExploration/ImmersiveView.swift) | Interactive orb using `ManipulationComponent.configureEntity(_:)` + `SpatialTapGesture` in the shared coordinate space, paired with a participant-local `ViewAttachmentComponent` HUD anchored via `immersiveSpaceDisplacement.inverse`. |
+| **Opt-In Group Immersion Transitions** | [AppModel.swift](GroupExploration/AppModel.swift), [ImmersiveTransitionState.swift](Packages/SharedSpaceCore/Sources/SharedSpaceCore/ImmersiveTransitionState.swift), [ContentView.swift](GroupExploration/ContentView.swift) | Observes `coordinator.groupImmersionStyle` and offers an opt-in banner instead of yanking mid-task users into/out of immersion (per Apple's SharePlay HIG), backed by a deadlock-free 4-state transition machine (`closed`, `opening`, `open`, `dismissing`). |
+| **Unit Tests (Swift Testing)** | [SharedSpaceCoreTests.swift](Packages/SharedSpaceCore/Tests/SharedSpaceCoreTests/SharedSpaceCoreTests.swift) | 7 `@Test` cases covering conflict resolution, `Codable` catch-up round-trips, late-joiner diffing, participant breakdowns, immersive transition state recovery, and HIG seat-spacing geometry. |
+
+---
+
+## Swift 6 & Xcode 27 SDK Notes
+
+Every compiler flag in this project (`SWIFT_VERSION = 6.0`, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPROACHABLE_CONCURRENCY = YES`, `SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES`) is enabled and verified with zero warnings:
+
+- **`nonisolated` `GroupActivity`**: Required under `MainActor` default actor isolation so `GroupActivity` / `Codable` conformances aren't `@MainActor`-isolated when calling `activate()`.
+- **`@concurrent` activation**: Matches Apple's visionOS 26/27 sample for invoking `GroupActivity.activate()`.
+- **`@preconcurrency import GroupActivities`**: `GroupSession` is still non-`Sendable` in the visionOS 27.3 SDK.
+- **`import Combine` in `SharePlayManager.swift`**: `GroupSession.$state` and `$activeParticipants` are still `@Combine.Published` (no Observation/AsyncSequence replacement in SDK 27.3), so `MemberImportVisibility` requires `import Combine` strictly for `.values` bridging.
+
+---
 
 ## Project Structure
 
 ```
+.agents/skills/visionos-shareplay/
+└── SKILL.md                           # Portable visionOS 26/27 SharePlay agent skill
 GroupExploration/
 ├── GroupExplorationApp.swift          # Window + ImmersiveSpace scenes & groupActivityAssociation
 ├── GroupExplorationActivity.swift     # nonisolated GroupActivity + Transferable definition
 ├── AppModel.swift                     # Single source of truth for immersive transitions & SharePlay
 ├── SharePlayManager.swift             # GroupSession, SystemCoordinator, Messenger sync & catch-up
-├── SpatialTemplates.swift             # System presets + custom SpatialTemplate & role support
+├── SpatialTemplates.swift             # System presets + custom SpatialTemplate & roles
 ├── ContentView.swift                  # Status card, opt-in banner, template picker, ShareLink toolbar
 ├── ToggleImmersiveSpaceButton.swift   # 4-state immersive space toggle button
 ├── ImmersiveView.swift                # Shared RealityView orb (ManipulationComponent) + local HUD
@@ -38,25 +91,16 @@ Packages/
 └── RealityKitContent/                 # Clean SkyDome Immersive.usda scene
 ```
 
-## Quick Start (Making It Yours)
+---
 
-1. Open `GroupExploration.xcodeproj` in Xcode 26/27+.
-2. Select the `GroupExploration` target -> **Signing & Capabilities**:
-   - Choose your **Team** (`DEVELOPMENT_TEAM` is intentionally blank in this template).
-   - Change **Bundle Identifier** from `com.example.GroupExploration` to your own.
-   - Verify the **Group Activities** capability (`com.apple.developer.group-session`) is present.
-3. Update `GroupExplorationActivity.activityIdentifier` in [GroupExplorationActivity.swift](GroupExploration/GroupExplorationActivity.swift) to match your bundle ID prefix.
-4. Run unit tests:
-   ```sh
-   swift test --package-path Packages/SharedSpaceCore
-   ```
-5. Build and run on two physical Apple Vision Pro devices (FaceTime or nearby sharing requires real hardware).
+## Extending This Template
 
-## Optional Extensions for Nearby Same-Room Experiences
+- **Real-world shared anchors (same-room Vision Pro)**: Use `WorldAnchor(originFromAnchorTransform: transform, sharedWithNearbyParticipants: true)` and observe `WorldTrackingProvider.worldAnchorSharingAvailability` (remember ARKit does not share world anchors with remote FaceTime peers, so keep `GroupSessionMessenger` for remote sync). For co-located spaces outside FaceTime, use `SharedCoordinateSpaceProvider` with the `com.apple.developer.arkit.shared-coordinate-space.allow` entitlement.
+- **Large assets / photos (up to 100 MB)**: Use `GroupSessionJournal` for end-to-end encrypted transfers with automatic late-joiner delivery.
+- **Synced video or custom timelines**: Use `AVPlayer.playbackCoordinator.coordinateWithSession(_:)` (with `VideoPlayerComponent` in RealityKit to keep spatial Personas visible) or `AVDelegatingPlaybackCoordinator` for non-AV animations.
+- **Tabletop / board games**: Consider `TabletopKit`, which handles SharePlay seat layout, gestures, and state sync out of the box.
 
-- **Shared real-world anchors (`ARKit`)**: Initialize `WorldAnchor(originFromAnchorTransform: transform, sharedWithNearbyParticipants: true)` and observe `WorldTrackingProvider.worldAnchorSharingAvailability` when anchoring shared content to real-world surfaces for nearby participants (still mirror state via `GroupSessionMessenger` for remote FaceTime peers).
-- **Large files / photos**: Use `GroupSessionJournal` (up to 100 MB, automatic late-joiner delivery) instead of `GroupSessionMessenger`.
-- **Time-synced media / animations**: Use `AVPlaybackCoordinator.coordinateWithSession(_:)` or `AVDelegatingPlaybackCoordinator`.
+---
 
 ## Official Apple References
 
@@ -65,6 +109,7 @@ Packages/
 - [Building a guessing game for visionOS](https://developer.apple.com/documentation/groupactivities/building-a-guessing-game-for-visionos)
 - [Configure your visionOS app for sharing with people nearby](https://developer.apple.com/documentation/groupactivities/configure-your-app-for-sharing-with-people-nearby)
 - [Adding spatial Persona support to an activity](https://developer.apple.com/documentation/groupactivities/adding-spatial-persona-support-to-an-activity)
+- [Presenting SharePlay activities from your app's UI](https://developer.apple.com/documentation/groupactivities/promoting-shareplay-activities-from-your-apps-ui)
 - [Synchronizing data during a SharePlay activity](https://developer.apple.com/documentation/groupactivities/synchronizing-data-during-a-shareplay-activity)
 - [`groupActivityAssociation(_:)`](https://developer.apple.com/documentation/swiftui/view/groupactivityassociation(_:))
 - [`immersiveSpaceDisplacement`](https://developer.apple.com/documentation/swiftui/environmentvalues/immersivespacedisplacement)
