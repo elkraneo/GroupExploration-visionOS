@@ -5,6 +5,7 @@
 //  Created by Cristian Díaz on 25.11.25.
 //
 
+import SharedSpaceCore
 import SwiftUI
 
 struct ToggleImmersiveSpaceButton: View {
@@ -15,30 +16,15 @@ struct ToggleImmersiveSpaceButton: View {
     var body: some View {
         Button {
             Task {
-                switch appModel.immersiveSpaceState {
-                case .open:
-                    appModel.immersiveSpaceState = .inTransition
-                    await dismissImmersiveSpace()
-
-                case .closed:
-                    appModel.immersiveSpaceState = .inTransition
-                    switch await openImmersiveSpace(id: appModel.immersiveSpaceID) {
-                    case .opened:
-                        break
-                    case .userCancelled, .error:
-                        appModel.immersiveSpaceState = .closed
-                    @unknown default:
-                        appModel.immersiveSpaceState = .closed
-                    }
-
-                case .inTransition:
-                    break
-                }
+                await appModel.toggleImmersiveSpace(
+                    open: openImmersiveSpace,
+                    dismiss: dismissImmersiveSpace
+                )
             }
         } label: {
-            Text(appModel.immersiveSpaceState == .open ? "Hide Immersive Space" : "Show Immersive Space")
+            Text(appModel.immersiveState.buttonTitle)
         }
-        .disabled(appModel.immersiveSpaceState == .inTransition)
+        .disabled(appModel.immersiveState.isTransitioning)
         .fontWeight(.semibold)
     }
 }
